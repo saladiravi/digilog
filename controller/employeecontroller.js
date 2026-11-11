@@ -1401,6 +1401,7 @@ exports.editEmployeeWithDevice = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      statusCode: 200,
       message: "Employee details updated successfully",
       data: {
         employee: updatedEmployeeResult.rows[0],
