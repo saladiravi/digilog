@@ -9,478 +9,478 @@ const resolveDevice = (body) => ({
   device_id: body.device_id || process.env.DEVICE_ID,
 });
 
-exports.addEmployeeWithDevice = async (req, res) => {
-  const {
-    employee_name,
-    password,
-    role,
-    date_of_birth,
-    department_id,
-    designation,
-    mobile_number,
-    status,
-    email,
-    emp_code,
-    joining_date,
-    basic_salary,
-    hra,
-    other_allowances,
-    travel_allowance,
-    pf_deduction,
-    professional_tax,
-    other_deductions,
-    effective_date,
-    account_holder_name,
-    bank_name,
-    account_number,
-    ifsc_code,
-    branch_name,
-  } = req.body;
+// exports.addEmployeeWithDevice = async (req, res) => {
+//   const {
+//     employee_name,
+//     password,
+//     role,
+//     date_of_birth,
+//     department_id,
+//     designation,
+//     mobile_number,
+//     status,
+//     email,
+//     emp_code,
+//     joining_date,
+//     basic_salary,
+//     hra,
+//     other_allowances,
+//     travel_allowance,
+//     pf_deduction,
+//     professional_tax,
+//     other_deductions,
+//     effective_date,
+//     account_holder_name,
+//     bank_name,
+//     account_number,
+//     ifsc_code,
+//     branch_name,
+//   } = req.body;
 
-  const requiredFields = {
-    employee_name,
-    password,
-    date_of_birth,
-    department_id,
-    email,
-    emp_code,
-    mobile_number,
-    joining_date,
-    basic_salary,
-    account_holder_name,
-    bank_name,
-    account_number,
-    ifsc_code,
-  };
+//   const requiredFields = {
+//     employee_name,
+//     password,
+//     date_of_birth,
+//     department_id,
+//     email,
+//     emp_code,
+//     mobile_number,
+//     joining_date,
+//     basic_salary,
+//     account_holder_name,
+//     bank_name,
+//     account_number,
+//     ifsc_code,
+//   };
 
-  for (const [field, value] of Object.entries(requiredFields)) {
-    if (
-      value === undefined ||
-      value === null ||
-      (typeof value === "string" && !value.trim())
-    ) {
-      return res.status(400).json({
-        statusCode: 400,
-        message: `${field} is required`,
-      });
-    }
-  }
+//   for (const [field, value] of Object.entries(requiredFields)) {
+//     if (
+//       value === undefined ||
+//       value === null ||
+//       (typeof value === "string" && !value.trim())
+//     ) {
+//       return res.status(400).json({
+//         statusCode: 400,
+//         message: `${field} is required`,
+//       });
+//     }
+//   }
 
-  const employeeRole =
-    role === undefined || role === null || role === ""
-      ? "Employee"
-      : typeof role === "string"
-        ? role.trim()
-        : "";
+//   const employeeRole =
+//     role === undefined || role === null || role === ""
+//       ? "Employee"
+//       : typeof role === "string"
+//         ? role.trim()
+//         : "";
 
-  if (!employeeRole) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid role is required",
-    });
-  }
+//   if (!employeeRole) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid role is required",
+//     });
+//   }
 
-  const stringFields = {
-    employee_name,
-    email,
-    emp_code,
-    mobile_number,
-    account_holder_name,
-    bank_name,
-    account_number,
-    ifsc_code,
-  };
+//   const stringFields = {
+//     employee_name,
+//     email,
+//     emp_code,
+//     mobile_number,
+//     account_holder_name,
+//     bank_name,
+//     account_number,
+//     ifsc_code,
+//   };
 
-  for (const [field, value] of Object.entries(stringFields)) {
-    if (typeof value !== "string" || !value.trim()) {
-      return res.status(400).json({
-        statusCode: 400,
-        message: `Valid ${field} is required`,
-      });
-    }
-  }
+//   for (const [field, value] of Object.entries(stringFields)) {
+//     if (typeof value !== "string" || !value.trim()) {
+//       return res.status(400).json({
+//         statusCode: 400,
+//         message: `Valid ${field} is required`,
+//       });
+//     }
+//   }
 
-  if (typeof password !== "string" || password.length < 8) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Password must be at least 8 characters long",
-    });
-  }
+//   if (typeof password !== "string" || password.length < 8) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Password must be at least 8 characters long",
+//     });
+//   }
 
-  if (
-    typeof department_id !== "number" &&
-    !(typeof department_id === "string" && /^\d+$/.test(department_id))
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid department ID is required",
-    });
-  }
+//   if (
+//     typeof department_id !== "number" &&
+//     !(typeof department_id === "string" && /^\d+$/.test(department_id))
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid department ID is required",
+//     });
+//   }
 
-  if (
-    !Number.isSafeInteger(Number(department_id)) ||
-    Number(department_id) <= 0
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid department ID is required",
-    });
-  }
+//   if (
+//     !Number.isSafeInteger(Number(department_id)) ||
+//     Number(department_id) <= 0
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid department ID is required",
+//     });
+//   }
 
-  const cleaned = {
-    employee_name: employee_name.trim(),
-    email: email.trim().toLowerCase(),
-    emp_code: emp_code.trim(),
-    mobile_number: mobile_number.trim(),
-    account_holder_name: account_holder_name.trim(),
-    bank_name: bank_name.trim(),
-    account_number: account_number.trim(),
-    ifsc_code: ifsc_code.trim().toUpperCase(),
-  };
+//   const cleaned = {
+//     employee_name: employee_name.trim(),
+//     email: email.trim().toLowerCase(),
+//     emp_code: emp_code.trim(),
+//     mobile_number: mobile_number.trim(),
+//     account_holder_name: account_holder_name.trim(),
+//     bank_name: bank_name.trim(),
+//     account_number: account_number.trim(),
+//     ifsc_code: ifsc_code.trim().toUpperCase(),
+//   };
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned.email)) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid email is required",
-    });
-  }
+//   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned.email)) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid email is required",
+//     });
+//   }
 
-  if (!/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(cleaned.ifsc_code)) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid IFSC code is required",
-    });
-  }
+//   if (!/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(cleaned.ifsc_code)) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid IFSC code is required",
+//     });
+//   }
 
-  if (
-    typeof joining_date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(joining_date) ||
-    !Number.isFinite(Date.parse(`${joining_date}T00:00:00Z`)) ||
-    new Date(`${joining_date}T00:00:00Z`).toISOString().slice(0, 10) !==
-    joining_date
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid joining date in YYYY-MM-DD format is required",
-    });
-  }
+//   if (
+//     typeof joining_date !== "string" ||
+//     !/^\d{4}-\d{2}-\d{2}$/.test(joining_date) ||
+//     !Number.isFinite(Date.parse(`${joining_date}T00:00:00Z`)) ||
+//     new Date(`${joining_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+//     joining_date
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid joining date in YYYY-MM-DD format is required",
+//     });
+//   }
 
-  if (
-    effective_date !== undefined &&
-    effective_date !== null &&
-    effective_date !== "" &&
-    (
-      typeof effective_date !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(effective_date) ||
-      !Number.isFinite(Date.parse(`${effective_date}T00:00:00Z`)) ||
-      new Date(`${effective_date}T00:00:00Z`).toISOString().slice(0, 10) !==
-      effective_date
-    )
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid effective date in YYYY-MM-DD format is required",
-    });
-  }
+//   if (
+//     effective_date !== undefined &&
+//     effective_date !== null &&
+//     effective_date !== "" &&
+//     (
+//       typeof effective_date !== "string" ||
+//       !/^\d{4}-\d{2}-\d{2}$/.test(effective_date) ||
+//       !Number.isFinite(Date.parse(`${effective_date}T00:00:00Z`)) ||
+//       new Date(`${effective_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+//       effective_date
+//     )
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid effective date in YYYY-MM-DD format is required",
+//     });
+//   }
 
-  if (
-    status !== undefined &&
-    !["Active", "Inactive"].includes(status)
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Valid employee status is required",
-    });
-  }
+//   if (
+//     status !== undefined &&
+//     !["Active", "Inactive"].includes(status)
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Valid employee status is required",
+//     });
+//   }
 
-  const salaryFields = {
-    basic_salary,
-    hra: hra ?? 0,
-    other_allowances: other_allowances ?? 0,
-    travel_allowance: travel_allowance ?? 0,
-    pf_deduction: pf_deduction ?? 0,
-    professional_tax: professional_tax ?? 0,
-    other_deductions: other_deductions ?? 0,
-  };
+//   const salaryFields = {
+//     basic_salary,
+//     hra: hra ?? 0,
+//     other_allowances: other_allowances ?? 0,
+//     travel_allowance: travel_allowance ?? 0,
+//     pf_deduction: pf_deduction ?? 0,
+//     professional_tax: professional_tax ?? 0,
+//     other_deductions: other_deductions ?? 0,
+//   };
 
-  for (const [field, value] of Object.entries(salaryFields)) {
-    if (
-      (typeof value !== "number" &&
-        !(typeof value === "string" && value.trim() !== "")) ||
-      !Number.isFinite(Number(value)) ||
-      Number(value) < 0
-    ) {
-      return res.status(400).json({
-        statusCode: 400,
-        message: `Valid non-negative ${field} is required`,
-      });
-    }
-  }
+//   for (const [field, value] of Object.entries(salaryFields)) {
+//     if (
+//       (typeof value !== "number" &&
+//         !(typeof value === "string" && value.trim() !== "")) ||
+//       !Number.isFinite(Number(value)) ||
+//       Number(value) < 0
+//     ) {
+//       return res.status(400).json({
+//         statusCode: 400,
+//         message: `Valid non-negative ${field} is required`,
+//       });
+//     }
+//   }
 
-  const hashedPassword = await bcrypt.hash(password, 12);
+//   const hashedPassword = await bcrypt.hash(password, 12);
 
-  const grossSalary =
-    Number(salaryFields.basic_salary) +
-    Number(salaryFields.hra) +
-    Number(salaryFields.other_allowances) +
-    Number(salaryFields.travel_allowance);
+//   const grossSalary =
+//     Number(salaryFields.basic_salary) +
+//     Number(salaryFields.hra) +
+//     Number(salaryFields.other_allowances) +
+//     Number(salaryFields.travel_allowance);
 
-  const totalDeductions =
-    Number(salaryFields.pf_deduction) +
-    Number(salaryFields.professional_tax) +
-    Number(salaryFields.other_deductions);
+//   const totalDeductions =
+//     Number(salaryFields.pf_deduction) +
+//     Number(salaryFields.professional_tax) +
+//     Number(salaryFields.other_deductions);
 
-  const netSalary = grossSalary - totalDeductions;
-  const annualCtc = grossSalary * 12;
+//   const netSalary = grossSalary - totalDeductions;
+//   const annualCtc = grossSalary * 12;
 
-  if (
-    !Number.isFinite(grossSalary) ||
-    !Number.isFinite(totalDeductions) ||
-    !Number.isFinite(annualCtc) ||
-    !Number.isFinite(netSalary) ||
-    netSalary < 0
-  ) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: "Invalid salary values or total deductions exceed gross salary",
-    });
-  }
+//   if (
+//     !Number.isFinite(grossSalary) ||
+//     !Number.isFinite(totalDeductions) ||
+//     !Number.isFinite(annualCtc) ||
+//     !Number.isFinite(netSalary) ||
+//     netSalary < 0
+//   ) {
+//     return res.status(400).json({
+//       statusCode: 400,
+//       message: "Invalid salary values or total deductions exceed gross salary",
+//     });
+//   }
 
-  const deviceIp = process.env.DEVICE_IP?.trim();
-  const devicePort = Number(process.env.DEVICE_PORT || 4370);
-  const deviceSerial = process.env.DEVICE_SERIAL?.trim();
+//   const deviceIp = process.env.DEVICE_IP?.trim();
+//   const devicePort = Number(process.env.DEVICE_PORT || 4370);
+//   const deviceSerial = process.env.DEVICE_SERIAL?.trim();
 
-  if (
-    !deviceIp ||
-    !deviceSerial ||
-    !Number.isInteger(devicePort) ||
-    devicePort < 1 ||
-    devicePort > 65535
-  ) {
-    return res.status(500).json({
-      success: false,
-      statusCode: 500,
-      message: "Attendance device configuration is invalid",
-    });
-  }
+//   if (
+//     !deviceIp ||
+//     !deviceSerial ||
+//     !Number.isInteger(devicePort) ||
+//     devicePort < 1 ||
+//     devicePort > 65535
+//   ) {
+//     return res.status(500).json({
+//       success: false,
+//       statusCode: 500,
+//       message: "Attendance device configuration is invalid",
+//     });
+//   }
 
-  let client;
-  let transactionStarted = false;
+//   let client;
+//   let transactionStarted = false;
 
-  try {
-    client = await pool.connect();
+//   try {
+//     client = await pool.connect();
 
-    await client.query("BEGIN");
-    transactionStarted = true;
+//     await client.query("BEGIN");
+//     transactionStarted = true;
 
-    const existingEmployee = await client.query(
-      `SELECT employee_id
-       FROM tbl_employee
-       WHERE LOWER(email) = LOWER($1)
-          OR emp_code = $2
-          OR mobile_number = $3
-       LIMIT 1`,
-      [
-        cleaned.email,
-        cleaned.emp_code,
-        cleaned.mobile_number,
-      ]
-    );
+//     const existingEmployee = await client.query(
+//       `SELECT employee_id
+//        FROM tbl_employee
+//        WHERE LOWER(email) = LOWER($1)
+//           OR emp_code = $2
+//           OR mobile_number = $3
+//        LIMIT 1`,
+//       [
+//         cleaned.email,
+//         cleaned.emp_code,
+//         cleaned.mobile_number,
+//       ]
+//     );
 
-    if (existingEmployee.rowCount > 0) {
-      await client.query("ROLLBACK");
-      transactionStarted = false;
+//     if (existingEmployee.rowCount > 0) {
+//       await client.query("ROLLBACK");
+//       transactionStarted = false;
 
-      return res.status(409).json({
-        success: false,
-        statusCode: 409,
-        message:
-          "Employee with this email, employee code, or mobile number already exists",
-      });
-    }
+//       return res.status(409).json({
+//         success: false,
+//         statusCode: 409,
+//         message:
+//           "Employee with this email, employee code, or mobile number already exists",
+//       });
+//     }
 
-    const departmentResult = await client.query(
-      `SELECT department_id
-       FROM tbl_department
-       WHERE department_id = $1`,
-      [Number(department_id)]
-    );
+//     const departmentResult = await client.query(
+//       `SELECT department_id
+//        FROM tbl_department
+//        WHERE department_id = $1`,
+//       [Number(department_id)]
+//     );
 
-    if (departmentResult.rowCount === 0) {
-      await client.query("ROLLBACK");
-      transactionStarted = false;
+//     if (departmentResult.rowCount === 0) {
+//       await client.query("ROLLBACK");
+//       transactionStarted = false;
 
-      return res.status(404).json({
-        statusCode: 404,
-        message: `Department with ID ${department_id} not found`,
-      });
-    }
+//       return res.status(404).json({
+//         statusCode: 404,
+//         message: `Department with ID ${department_id} not found`,
+//       });
+//     }
 
-    const empResult = await client.query(
-      `INSERT INTO tbl_employee (
-        employee_name,
-        date_of_birth,
-        department_id,
-        designation,
-        mobile_number,
-        status,
-        email,
-        emp_code,
-        joining_date,
-        password,
-        role
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      RETURNING *`,
-      [
-        cleaned.employee_name,
-        date_of_birth,
-        Number(department_id),
-        typeof designation === "string" ? designation.trim() || null : null,
-        cleaned.mobile_number,
-        status || "Active",
-        cleaned.email,
-        cleaned.emp_code,
-        joining_date,
-        hashedPassword,
-        employeeRole,
-      ]
-    );
+//     const empResult = await client.query(
+//       `INSERT INTO tbl_employee (
+//         employee_name,
+//         date_of_birth,
+//         department_id,
+//         designation,
+//         mobile_number,
+//         status,
+//         email,
+//         emp_code,
+//         joining_date,
+//         password,
+//         role
+//       )
+//       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+//       RETURNING *`,
+//       [
+//         cleaned.employee_name,
+//         date_of_birth,
+//         Number(department_id),
+//         typeof designation === "string" ? designation.trim() || null : null,
+//         cleaned.mobile_number,
+//         status || "Active",
+//         cleaned.email,
+//         cleaned.emp_code,
+//         joining_date,
+//         hashedPassword,
+//         employeeRole,
+//       ]
+//     );
 
-    const insertedEmployee = empResult.rows[0];
+//     const insertedEmployee = empResult.rows[0];
 
-    const { password, ...employeeWithoutPassword } = insertedEmployee;
+//     const { password, ...employeeWithoutPassword } = insertedEmployee;
 
-    const employeeId = insertedEmployee.employee_id;
+//     const employeeId = insertedEmployee.employee_id;
 
-    await client.query(
-      `INSERT INTO tbl_employee_salary (
-        employee_id,
-        basic_salary,
-        annual_ctc,
-        hra,
-        other_allowances,
-        travel_allowance,
-        pf_deduction,
-        professional_tax,
-        other_deductions,
-        gross_salary,
-        total_deductions,
-        net_salary,
-        effective_date
-      )
-      VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-        COALESCE($13::date, CURRENT_DATE)
-      )`,
-      [
-        employeeId,
-        Number(salaryFields.basic_salary),
-        annualCtc,
-        Number(salaryFields.hra),
-        Number(salaryFields.other_allowances),
-        Number(salaryFields.travel_allowance),
-        Number(salaryFields.pf_deduction),
-        Number(salaryFields.professional_tax),
-        Number(salaryFields.other_deductions),
-        grossSalary,
-        totalDeductions,
-        netSalary,
-        effective_date || null,
-      ]
-    );
+//     await client.query(
+//       `INSERT INTO tbl_employee_salary (
+//         employee_id,
+//         basic_salary,
+//         annual_ctc,
+//         hra,
+//         other_allowances,
+//         travel_allowance,
+//         pf_deduction,
+//         professional_tax,
+//         other_deductions,
+//         gross_salary,
+//         total_deductions,
+//         net_salary,
+//         effective_date
+//       )
+//       VALUES (
+//         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+//         COALESCE($13::date, CURRENT_DATE)
+//       )`,
+//       [
+//         employeeId,
+//         Number(salaryFields.basic_salary),
+//         annualCtc,
+//         Number(salaryFields.hra),
+//         Number(salaryFields.other_allowances),
+//         Number(salaryFields.travel_allowance),
+//         Number(salaryFields.pf_deduction),
+//         Number(salaryFields.professional_tax),
+//         Number(salaryFields.other_deductions),
+//         grossSalary,
+//         totalDeductions,
+//         netSalary,
+//         effective_date || null,
+//       ]
+//     );
 
-    await client.query(
-      `INSERT INTO tbl_employee_bank_details (
-        employee_id,
-        account_holder_name,
-        bank_name,
-        account_number,
-        ifsc_code,
-        branch_name
-      )
-      VALUES ($1, $2, $3, $4, $5, $6)`,
-      [
-        employeeId,
-        cleaned.account_holder_name,
-        cleaned.bank_name,
-        cleaned.account_number,
-        cleaned.ifsc_code,
-        typeof branch_name === "string" ? branch_name.trim() || null : null,
-      ]
-    );
+//     await client.query(
+//       `INSERT INTO tbl_employee_bank_details (
+//         employee_id,
+//         account_holder_name,
+//         bank_name,
+//         account_number,
+//         ifsc_code,
+//         branch_name
+//       )
+//       VALUES ($1, $2, $3, $4, $5, $6)`,
+//       [
+//         employeeId,
+//         cleaned.account_holder_name,
+//         cleaned.bank_name,
+//         cleaned.account_number,
+//         cleaned.ifsc_code,
+//         typeof branch_name === "string" ? branch_name.trim() || null : null,
+//       ]
+//     );
 
-    await deviceService.createDeviceUser(
-      deviceIp,
-      devicePort,
-      employeeId,
-      String(employeeId),
-      cleaned.employee_name
-    );
+//     await deviceService.createDeviceUser(
+//       deviceIp,
+//       devicePort,
+//       employeeId,
+//       String(employeeId),
+//       cleaned.employee_name
+//     );
 
-    await client.query(
-      `INSERT INTO tbl_device_commands (
-        device_sn,
-        command,
-        status
-      )
-      VALUES ($1, $2, 'pending')`,
-      [
-        deviceSerial,
-        `DATA UPDATE USERINFO PIN = ${employeeId} \tName = ${cleaned.employee_name} \tPri = 0`,
-      ]
-    );
+//     await client.query(
+//       `INSERT INTO tbl_device_commands (
+//         device_sn,
+//         command,
+//         status
+//       )
+//       VALUES ($1, $2, 'pending')`,
+//       [
+//         deviceSerial,
+//         `DATA UPDATE USERINFO PIN = ${employeeId} \tName = ${cleaned.employee_name} \tPri = 0`,
+//       ]
+//     );
 
-    await client.query("COMMIT");
-    transactionStarted = false;
+//     await client.query("COMMIT");
+//     transactionStarted = false;
 
-    return res.status(202).json({
-      success: true,
-      statusCode: 202,
-      message:
-        "Employee, salary and bank details saved. Device synchronization queued.",
-      data: {
-        employee: employeeWithoutPassword,
-        salary: {
-          basic_salary: Number(salaryFields.basic_salary),
-          hra: Number(salaryFields.hra),
-          other_allowances: Number(salaryFields.other_allowances),
-          travel_allowance: Number(salaryFields.travel_allowance),
-          pf_deduction: Number(salaryFields.pf_deduction),
-          professional_tax: Number(salaryFields.professional_tax),
-          other_deductions: Number(salaryFields.other_deductions),
-          gross_salary: grossSalary,
-          total_deductions: totalDeductions,
-          net_salary: netSalary,
-          annual_ctc: annualCtc,
-        },
-        bank_details: {
-          account_holder_name: account_holder_name.trim(),
-          bank_name: bank_name.trim(),
-          account_number: account_number.trim(),
-          ifsc_code: ifsc_code.trim().toUpperCase(),
-          branch_name: branch_name?.trim() || null,
-        },
-      },
-    });
-  } catch (error) {
-    if (client && transactionStarted) {
-      await client.query("ROLLBACK").catch(() => { });
-    }
+//     return res.status(202).json({
+//       success: true,
+//       statusCode: 202,
+//       message:
+//         "Employee, salary and bank details saved. Device synchronization queued.",
+//       data: {
+//         employee: employeeWithoutPassword,
+//         salary: {
+//           basic_salary: Number(salaryFields.basic_salary),
+//           hra: Number(salaryFields.hra),
+//           other_allowances: Number(salaryFields.other_allowances),
+//           travel_allowance: Number(salaryFields.travel_allowance),
+//           pf_deduction: Number(salaryFields.pf_deduction),
+//           professional_tax: Number(salaryFields.professional_tax),
+//           other_deductions: Number(salaryFields.other_deductions),
+//           gross_salary: grossSalary,
+//           total_deductions: totalDeductions,
+//           net_salary: netSalary,
+//           annual_ctc: annualCtc,
+//         },
+//         bank_details: {
+//           account_holder_name: account_holder_name.trim(),
+//           bank_name: bank_name.trim(),
+//           account_number: account_number.trim(),
+//           ifsc_code: ifsc_code.trim().toUpperCase(),
+//           branch_name: branch_name?.trim() || null,
+//         },
+//       },
+//     });
+//   } catch (error) {
+//     if (client && transactionStarted) {
+//       await client.query("ROLLBACK").catch(() => { });
+//     }
 
-    console.error("Add Employee With Device Error:", error);
+//     console.error("Add Employee With Device Error:", error);
 
-    return res.status(500).json({
-      success: false,
-      statusCode: 500,
-      message: "Failed to create employee with salary and bank details",
-    });
-  } finally {
-    if (client) {
-      client.release();
-    }
-  }
-};
+//     return res.status(500).json({
+//       success: false,
+//       statusCode: 500,
+//       message: "Failed to create employee with salary and bank details",
+//     });
+//   } finally {
+//     if (client) {
+//       client.release();
+//     }
+//   }
+// };
 
 
 
@@ -831,6 +831,470 @@ exports.addEmployeeWithDevice = async (req, res) => {
 //     }
 //   }
 // };
+
+
+
+
+exports.addEmployeeWithDevice = async (req, res) => {
+  const {
+    employee_name,
+    password,
+    role,
+    date_of_birth,
+    department_id,
+    designation,
+    mobile_number,
+    status,
+    email,
+    emp_code,
+    joining_date,
+    basic_salary,
+    hra,
+    other_allowances,
+    travel_allowance,
+    pf_deduction,
+    professional_tax,
+    other_deductions,
+    effective_date,
+    account_holder_name,
+    bank_name,
+    account_number,
+    ifsc_code,
+    branch_name,
+  } = req.body;
+
+  const requiredFields = {
+    employee_name,
+    password,
+    date_of_birth,
+    department_id,
+    email,
+    emp_code,
+    mobile_number,
+    joining_date,
+    basic_salary,
+    account_holder_name,
+    bank_name,
+    account_number,
+    ifsc_code,
+  };
+
+  for (const [field, value] of Object.entries(requiredFields)) {
+    if (
+      value === undefined ||
+      value === null ||
+      (typeof value === "string" && !value.trim())
+    ) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: `${field} is required`,
+      });
+    }
+  }
+
+  const employeeRole =
+    role === undefined || role === null || role === ""
+      ? "Employee"
+      : typeof role === "string"
+        ? role.trim()
+        : "";
+
+  if (!employeeRole) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid role is required",
+    });
+  }
+
+  const stringFields = {
+    employee_name,
+    email,
+    emp_code,
+    mobile_number,
+    account_holder_name,
+    bank_name,
+    account_number,
+    ifsc_code,
+  };
+
+  for (const [field, value] of Object.entries(stringFields)) {
+    if (typeof value !== "string" || !value.trim()) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: `Valid ${field} is required`,
+      });
+    }
+  }
+
+  if (typeof password !== "string" || password.length < 8) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Password must be at least 8 characters long",
+    });
+  }
+
+  if (
+    typeof department_id !== "number" &&
+    !(typeof department_id === "string" && /^\d+$/.test(department_id))
+  ) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid department ID is required",
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(Number(department_id)) ||
+    Number(department_id) <= 0
+  ) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid department ID is required",
+    });
+  }
+
+  const cleaned = {
+    employee_name: employee_name.trim(),
+    email: email.trim().toLowerCase(),
+    emp_code: emp_code.trim(),
+    mobile_number: mobile_number.trim(),
+    account_holder_name: account_holder_name.trim(),
+    bank_name: bank_name.trim(),
+    account_number: account_number.trim(),
+    ifsc_code: ifsc_code.trim().toUpperCase(),
+  };
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned.email)) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid email is required",
+    });
+  }
+
+  if (!/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(cleaned.ifsc_code)) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid IFSC code is required",
+    });
+  }
+
+  if (
+    typeof joining_date !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(joining_date) ||
+    !Number.isFinite(Date.parse(`${joining_date}T00:00:00Z`)) ||
+    new Date(`${joining_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+    joining_date
+  ) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid joining date in YYYY-MM-DD format is required",
+    });
+  }
+
+  if (
+    effective_date !== undefined &&
+    effective_date !== null &&
+    effective_date !== "" &&
+    (
+      typeof effective_date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(effective_date) ||
+      !Number.isFinite(Date.parse(`${effective_date}T00:00:00Z`)) ||
+      new Date(`${effective_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+      effective_date
+    )
+  ) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid effective date in YYYY-MM-DD format is required",
+    });
+  }
+
+  if (status !== undefined && !["Active", "Inactive"].includes(status)) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: "Valid employee status is required",
+    });
+  }
+
+  const salaryFields = {
+    basic_salary,
+    hra: hra ?? 0,
+    other_allowances: other_allowances ?? 0,
+    travel_allowance: travel_allowance ?? 0,
+    pf_deduction: pf_deduction ?? 0,
+    professional_tax: professional_tax ?? 0,
+    other_deductions: other_deductions ?? 0,
+  };
+
+  for (const [field, value] of Object.entries(salaryFields)) {
+    if (
+      (typeof value !== "number" &&
+        !(typeof value === "string" && value.trim() !== "")) ||
+      !Number.isFinite(Number(value)) ||
+      Number(value) < 0
+    ) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: `Valid non-negative ${field} is required`,
+      });
+    }
+  }
+
+  if (!process.env.DEVICE_SERIAL) {
+    return res.status(500).json({
+      statusCode: 500,
+      message: "Attendance device serial is not configured",
+    });
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 12);
+
+  const grossSalary =
+    Number(salaryFields.basic_salary) +
+    Number(salaryFields.hra) +
+    Number(salaryFields.other_allowances) +
+    Number(salaryFields.travel_allowance);
+
+  const totalDeductions =
+    Number(salaryFields.pf_deduction) +
+    Number(salaryFields.professional_tax) +
+    Number(salaryFields.other_deductions);
+
+  const netSalary = grossSalary - totalDeductions;
+  const annualCtc = grossSalary * 12;
+
+  if (
+    !Number.isFinite(grossSalary) ||
+    !Number.isFinite(totalDeductions) ||
+    !Number.isFinite(annualCtc) ||
+    !Number.isFinite(netSalary) ||
+    netSalary < 0
+  ) {
+    return res.status(400).json({
+      statusCode: 400,
+      message:
+        "Invalid salary values or total deductions exceed gross salary",
+    });
+  }
+
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const existingEmployee = await client.query(
+      `SELECT employee_id
+       FROM tbl_employee
+       WHERE LOWER(email) = LOWER($1)
+          OR emp_code = $2
+          OR mobile_number = $3
+       LIMIT 1`,
+      [
+        cleaned.email,
+        cleaned.emp_code,
+        cleaned.mobile_number,
+      ]
+    );
+
+    if (existingEmployee.rowCount > 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(409).json({
+        success: false,
+        statusCode: 409,
+        message:
+          "Employee with this email, employee code, or mobile number already exists",
+      });
+    }
+
+    const departmentResult = await client.query(
+      `SELECT department_id
+       FROM tbl_department
+       WHERE department_id = $1`,
+      [Number(department_id)]
+    );
+
+    if (departmentResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(404).json({
+        statusCode: 404,
+        message: `Department with ID ${department_id} not found`,
+      });
+    }
+
+    const empResult = await client.query(
+      `INSERT INTO tbl_employee (
+        employee_name,
+        date_of_birth,
+        department_id,
+        designation,
+        mobile_number,
+        status,
+        email,
+        emp_code,
+        joining_date,
+        password,
+        role
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *`,
+      [
+        cleaned.employee_name,
+        date_of_birth,
+        Number(department_id),
+        typeof designation === "string"
+          ? designation.trim() || null
+          : null,
+        cleaned.mobile_number,
+        status || "Active",
+        cleaned.email,
+        cleaned.emp_code,
+        joining_date,
+        hashedPassword,
+        employeeRole,
+      ]
+    );
+
+    const insertedEmployee = empResult.rows[0];
+    const { password: storedPassword, ...employeeWithoutPassword } =
+      insertedEmployee;
+
+    const employeeId = insertedEmployee.employee_id;
+
+    await client.query(
+      `INSERT INTO tbl_employee_salary (
+        employee_id,
+        basic_salary,
+        annual_ctc,
+        hra,
+        other_allowances,
+        travel_allowance,
+        pf_deduction,
+        professional_tax,
+        other_deductions,
+        gross_salary,
+        total_deductions,
+        net_salary,
+        effective_date
+      )
+      VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+        COALESCE($13::date, CURRENT_DATE)
+      )`,
+      [
+        employeeId,
+        Number(salaryFields.basic_salary),
+        annualCtc,
+        Number(salaryFields.hra),
+        Number(salaryFields.other_allowances),
+        Number(salaryFields.travel_allowance),
+        Number(salaryFields.pf_deduction),
+        Number(salaryFields.professional_tax),
+        Number(salaryFields.other_deductions),
+        grossSalary,
+        totalDeductions,
+        netSalary,
+        effective_date || null,
+      ]
+    );
+
+    await client.query(
+      `INSERT INTO tbl_employee_bank_details (
+        employee_id,
+        account_holder_name,
+        bank_name,
+        account_number,
+        ifsc_code,
+        branch_name
+      )
+      VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        employeeId,
+        cleaned.account_holder_name,
+        cleaned.bank_name,
+        cleaned.account_number,
+        cleaned.ifsc_code,
+        typeof branch_name === "string"
+          ? branch_name.trim() || null
+          : null,
+      ]
+    );
+
+    await client.query(
+      `INSERT INTO tbl_device_commands (
+        device_sn,
+        command,
+        status
+      )
+      VALUES ($1, $2, 'pending')`,
+      [
+        process.env.DEVICE_SERIAL,
+        `DATA UPDATE USERINFO PIN=${employeeId}\tName=${cleaned.employee_name}\tPri=0`,
+      ]
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return res.status(202).json({
+      success: true,
+      statusCode: 202,
+      message:
+        "Employee, salary and bank details saved. Device synchronization queued.",
+      data: {
+        employee: employeeWithoutPassword,
+        salary: {
+          basic_salary: Number(salaryFields.basic_salary),
+          hra: Number(salaryFields.hra),
+          other_allowances: Number(salaryFields.other_allowances),
+          travel_allowance: Number(salaryFields.travel_allowance),
+          pf_deduction: Number(salaryFields.pf_deduction),
+          professional_tax: Number(salaryFields.professional_tax),
+          other_deductions: Number(salaryFields.other_deductions),
+          gross_salary: grossSalary,
+          total_deductions: totalDeductions,
+          net_salary: netSalary,
+          annual_ctc: annualCtc,
+        },
+        bank_details: {
+          account_holder_name: cleaned.account_holder_name,
+          bank_name: cleaned.bank_name,
+          account_number: cleaned.account_number,
+          ifsc_code: cleaned.ifsc_code,
+          branch_name:
+            typeof branch_name === "string"
+              ? branch_name.trim() || null
+              : null,
+        },
+      },
+    });
+  } catch (error) {
+    if (client && transactionStarted) {
+      await client.query("ROLLBACK").catch((rollbackError) => {
+        console.error("Employee creation rollback error:", rollbackError);
+      });
+    }
+
+    console.error("Add Employee With Device Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      statusCode: 500,
+      message: "Failed to create employee with salary and bank details",
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+};
 
 
 exports.editEmployeeWithDevice = async (req, res) => {

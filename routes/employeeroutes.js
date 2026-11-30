@@ -3,7 +3,7 @@ const router = express.Router();
 const employeeController = require('../controller/employeecontroller');
 const { verifyToken } = require('../middleware/authMiddleware');
 
-router.use(verifyToken)
+// router.use(verifyToken)
 
 router.post('/addemployeewithdevice', employeeController.addEmployeeWithDevice);
 router.post("/:employee_id/salary/credit", employeeController.creditEmployeeSalary);
