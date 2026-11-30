@@ -70,7 +70,7 @@ async function listenForEnrollEvents(ip, port, onEvent) {
   return zk; // keep this reference alive — don't disconnect while listening
 }
 
- 
+
 
 
 async function connectDevice(ip, port = 4370) {
@@ -89,7 +89,7 @@ async function getDeviceAttendance(ip, port) {
   }
 }
 
- 
+
 
 async function getDeviceUsers(ip, port) {
   const zk = await connectDevice(ip, port);
@@ -126,7 +126,7 @@ async function createDeviceUser(ip, port, userSn, userId, name, password = '') {
     await zk.disconnect();
   }
 }
- 
+
 
 async function startRemoteEnroll(ip, port, userId, fingerIndex = 0) {
   const zk = new ZKLib(ip, port, 10000, 4000);
@@ -180,7 +180,7 @@ async function checkFingerprintExists(ip, port, userSn, fingerIndex = 0) {
     await zk.disconnect();
   }
 }
- 
+
 async function deleteDeviceUser(ip, port, userSn) {
   const zk = new ZKLib(ip, port, 10000, 4000);
   await zk.createSocket();
@@ -195,4 +195,4 @@ async function deleteDeviceUser(ip, port, userSn) {
     await zk.disconnect();
   }
 }
-module.exports = {  startRemoteEnroll,listenForEnrollEvents, startRemoteEnroll,connectDevice, getDeviceUsers, createDeviceUser, getDeviceAttendance,checkFingerprintExists ,deleteDeviceUser};
+module.exports = { startRemoteEnroll, listenForEnrollEvents, startRemoteEnroll, connectDevice, getDeviceUsers, createDeviceUser, getDeviceAttendance, checkFingerprintExists, deleteDeviceUser };

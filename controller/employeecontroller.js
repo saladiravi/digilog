@@ -398,6 +398,8 @@ exports.addEmployeeWithDevice = async (req, res) => {
       ]
     );
 
+    await deviceService.createDeviceUser(device_ip, device_port || 4370, employeeId, String(employeeId), cleaned.employee_name);
+
     await client.query(
       `INSERT INTO tbl_device_commands (
         device_sn,
@@ -1381,6 +1383,10 @@ exports.editEmployeeWithDevice = async (req, res) => {
       if (!process.env.DEVICE_SERIAL) {
         throw new Error("DEVICE_SERIAL is not configured");
       }
+
+      await deviceService.createDeviceUser(
+        device_ip, device_port || 4370, employee_id, String(employee_id), cleaned.employee_name
+      );
 
       await client.query(
         `INSERT INTO tbl_device_commands (
