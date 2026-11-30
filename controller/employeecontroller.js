@@ -66,11 +66,12 @@ exports.addEmployeeWithDevice = async (req, res) => {
     }
   }
 
-  const employeeRole = role === undefined || role === null || role === ""
-    ? "Employee"
-    : typeof role === "string"
-      ? role.trim()
-      : "";
+  const employeeRole =
+    role === undefined || role === null || role === ""
+      ? "Employee"
+      : typeof role === "string"
+        ? role.trim()
+        : "";
 
   if (!employeeRole) {
     return res.status(400).json({
@@ -102,7 +103,7 @@ exports.addEmployeeWithDevice = async (req, res) => {
   if (typeof password !== "string" || password.length < 8) {
     return res.status(400).json({
       statusCode: 400,
-      message: "Password must be at least 8 characters long"
+      message: "Password must be at least 8 characters long",
     });
   }
 
@@ -245,10 +246,21 @@ exports.addEmployeeWithDevice = async (req, res) => {
     });
   }
 
-  if (!process.env.DEVICE_SERIAL) {
+  const deviceIp = process.env.DEVICE_IP?.trim();
+  const devicePort = Number(process.env.DEVICE_PORT || 4370);
+  const deviceSerial = process.env.DEVICE_SERIAL?.trim();
+
+  if (
+    !deviceIp ||
+    !deviceSerial ||
+    !Number.isInteger(devicePort) ||
+    devicePort < 1 ||
+    devicePort > 65535
+  ) {
     return res.status(500).json({
+      success: false,
       statusCode: 500,
-      message: "Attendance device serial is not configured",
+      message: "Attendance device configuration is invalid",
     });
   }
 
@@ -398,7 +410,13 @@ exports.addEmployeeWithDevice = async (req, res) => {
       ]
     );
 
-    await deviceService.createDeviceUser(device_ip, device_port || 4370, employeeId, String(employeeId), cleaned.employee_name);
+    await deviceService.createDeviceUser(
+      deviceIp,
+      devicePort,
+      employeeId,
+      String(employeeId),
+      cleaned.employee_name
+    );
 
     await client.query(
       `INSERT INTO tbl_device_commands (
@@ -408,7 +426,7 @@ exports.addEmployeeWithDevice = async (req, res) => {
       )
       VALUES ($1, $2, 'pending')`,
       [
-        process.env.DEVICE_SERIAL,
+        deviceSerial,
         `DATA UPDATE USERINFO PIN = ${employeeId} \tName = ${cleaned.employee_name} \tPri = 0`,
       ]
     );
@@ -1148,6 +1166,24 @@ exports.editEmployeeWithDevice = async (req, res) => {
       hashedPassword = await bcrypt.hash(password, 12);
     }
 
+    const deviceIp = process.env.DEVICE_IP?.trim();
+    const devicePort = Number(process.env.DEVICE_PORT || 4370);
+    const deviceSerial = process.env.DEVICE_SERIAL?.trim();
+
+    if (
+      !deviceIp ||
+      !deviceSerial ||
+      !Number.isInteger(devicePort) ||
+      devicePort < 1 ||
+      devicePort > 65535
+    ) {
+      return res.status(500).json({
+        success: false,
+        statusCode: 500,
+        message: "Attendance device configuration is invalid",
+      });
+    }
+
     client = await pool.connect();
 
     await client.query("BEGIN");
@@ -1385,7 +1421,7 @@ exports.editEmployeeWithDevice = async (req, res) => {
       }
 
       await deviceService.createDeviceUser(
-        device_ip, device_port || 4370, employee_id, String(employee_id), cleaned.employee_name
+        deviceIp, devicePort || 4370, employee_id, String(employee_id), cleaned.employee_name
       );
 
       await client.query(
