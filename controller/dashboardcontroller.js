@@ -1463,7 +1463,7 @@ exports.getAttendanceTable = async (req, res) => {
 };
 
 
-exports.getAttendanceTablev2 = async (req, res) => {
+exports.getCollegeAttendanceReport = async (req, res) => {
   try {
     const madamId = req.user.employee_id;
 
@@ -1544,6 +1544,7 @@ exports.getAttendanceTablev2 = async (req, res) => {
           e.employee_name,
           e.emp_code,
           e.joining_date,
+          e.designation,
 
           COALESCE(
             SUM(
@@ -1595,6 +1596,7 @@ exports.getAttendanceTablev2 = async (req, res) => {
     const totalDuration = durationResult.rows.map(row => ({
       employee_id: row.employee_id,
       employee_name: row.employee_name,
+      designation: row.designation,
       emp_code: row.emp_code,
       joining_date: row.joining_date,
       total_duration: formatDuration(row.total_seconds)
