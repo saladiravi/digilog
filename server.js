@@ -14,6 +14,7 @@ const shiftroutes = require('./routes/shiftsroutes');
 const leaveroutes = require('./routes/leaveroutes');
 const eventroutes = require('./routes/eventroutes');
 const expenditures = require('./routes/expenditureroutes');
+const collegePlacementRoutes = require('./routes/collegePlacementRoutes');
 
 
 
@@ -44,6 +45,7 @@ app.use('/shift', shiftroutes);
 app.use('/leave', leaveroutes);
 app.use('/event', eventroutes);
 app.use('/expenditure', expenditures);
+app.use("/college-placement", collegePlacementRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({

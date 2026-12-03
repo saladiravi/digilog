@@ -1,12 +1,14 @@
 const express = require('express');
 const routes = express.Router();
 const dashboardcontroller = require('../controller/dashboardcontroller');
-  
+const { verifyToken } = require('../middleware/authMiddleware');
+
 
 routes.get('/getdashboard', dashboardcontroller.getDashboardData);
 routes.get('/reports', dashboardcontroller.getAttendanceReport);
-routes.get('/attendencehistory',dashboardcontroller.getAttendanceTable);
+routes.get('/attendencehistory', verifyToken, dashboardcontroller.getAttendanceTable);
+routes.get('/today-intern-attendance', verifyToken, dashboardcontroller.getAttendanceTablev2);
 
 
 
-module.exports=routes
+module.exports = routes

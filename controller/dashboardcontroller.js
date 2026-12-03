@@ -962,7 +962,7 @@ exports.getDashboardData = async (req, res) => {
 //   }
 // };
 
- 
+
 exports.getAttendanceReport = async (req, res) => {
   try {
     const {
@@ -1299,40 +1299,82 @@ exports.getAttendanceReport = async (req, res) => {
     });
   }
 };
- 
 
 
 exports.getAttendanceTable = async (req, res) => {
   try {
-    const { search, status, from_date, to_date, employee_id } = req.query;
+    const {
+      search,
+      status,
+      from_date,
+      to_date,
+      employee_id
+    } = req.query;
 
-    // default to today if no date range given at all
     const today = new Date().toISOString().split("T")[0];
     const startDate = from_date || today;
     const endDate = to_date || today;
 
+    const role = req.user?.role;
+    const loggedInEmployeeId = req.user?.employee_id;
+
     const filters = [
       `e.status = 'Active'`,
-      `a.attendance_date BETWEEN $1 AND $2`,
+      `a.attendance_date BETWEEN $1 AND $2`
     ];
+
     const params = [startDate, endDate];
     let idx = 3;
 
-    if (employee_id) {
+    // CollegeAdmin: show only their college students
+    if (role === "CollegeAdmin") {
+
+      const collegeResult = await pool.query(
+        `SELECT d.college_name
+         FROM public.tbl_employee e
+         JOIN public.tbl_department d
+           ON d.department_id = e.department_id
+         WHERE e.employee_id = $1
+         AND e.role = 'CollegeAdmin'`,
+        [loggedInEmployeeId]
+      );
+
+      if (collegeResult.rows.length === 0) {
+        return res.status(403).json({
+          statusCode: 403,
+          message: "College information not found"
+        });
+      }
+
+      const collegeName = collegeResult.rows[0].college_name;
+
+      filters.push(`d.college_name = $${idx}`);
+      params.push(collegeName);
+      idx++;
+
+      // Exclude placement officer accounts
+      filters.push(`e.role IN ('Intern', 'Employee')`);
+
+    }
+
+    // Employee filter
+    if (employee_id && role !== "CollegeAdmin") {
       filters.push(`e.employee_id = $${idx}`);
       params.push(employee_id);
       idx++;
     }
 
+    // Search filter
     if (search) {
       filters.push(`e.employee_name ILIKE $${idx}`);
       params.push(`%${search}%`);
       idx++;
     }
 
+    // Attendance status filter
     if (status) {
       filters.push(`a.status = $${idx}`);
-      params.push(status); // 'Present' | 'Late' | 'Absent'
+      params.push(status);
       idx++;
     }
 
@@ -1342,25 +1384,36 @@ exports.getAttendanceTable = async (req, res) => {
         e.employee_id,
         e.employee_name,
         d.department_name,
+        d.college_name,
         a.punch_in,
         a.punch_out,
         a.status,
         CASE
-          WHEN a.punch_in IS NOT NULL AND a.punch_out IS NOT NULL
+          WHEN a.punch_in IS NOT NULL
+           AND a.punch_out IS NOT NULL
           THEN EXTRACT(EPOCH FROM (a.punch_out - a.punch_in)) / 3600.0
           ELSE 0
         END AS working_hours
-      FROM tbl_daily_attendance a
-      JOIN tbl_employee e ON e.employee_id = a.employee_id
-      LEFT JOIN tbl_department d ON d.department_id = e.department_id
+
+      FROM public.tbl_daily_attendance a
+
+      JOIN public.tbl_employee e
+        ON e.employee_id = a.employee_id
+
+      LEFT JOIN public.tbl_department d
+        ON d.department_id = e.department_id
+
       WHERE ${filters.join(" AND ")}
-      ORDER BY a.attendance_date DESC, e.employee_name ASC
+
+      ORDER BY
+        a.attendance_date DESC,
+        e.employee_name ASC
     `;
 
     const result = await pool.query(query, params);
 
     const rows = result.rows.map((row) => {
-      const initials = row.employee_name
+      const initials = (row.employee_name || "")
         .split(" ")
         .map((n) => n[0])
         .join("")
@@ -1377,28 +1430,194 @@ exports.getAttendanceTable = async (req, res) => {
         employeeName: row.employee_name,
         initials,
         department: row.department_name,
+        college: row.college_name,
         punchIn: row.punch_in,
         punchOut: row.punch_out,
         workingHours: `${h}h ${String(m).padStart(2, "0")}m`,
-        status: row.status,
+        status: row.status
       };
     });
 
     return res.status(200).json({
       statusCode: 200,
+      success: true,
       filters: {
         startDate,
         endDate,
         search: search || null,
         status: status || null,
-        employee_id: employee_id || null,
+        employee_id: role === "CollegeAdmin" ? null : employee_id || null
       },
-      data: rows,
+      data: rows
     });
+
   } catch (error) {
     console.error("Attendance Table Error:", error);
-    return res
-      .status(500)
-      .json({ statusCode: 500, message: "Internal server error" });
+
+    return res.status(500).json({
+      statusCode: 500,
+      success: false,
+      message: "Internal server error"
+    });
   }
 };
+
+
+exports.getAttendanceTablev2 = async (req, res) => {
+  try {
+    const madamId = req.user.employee_id;
+
+    if (!madamId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid authentication token'
+      });
+    }
+
+    // 1. Get Placement Madam's department
+    const madamResult = await pool.query(
+      `SELECT employee_id, employee_name, department_id
+       FROM tbl_employee
+       WHERE employee_id = $1`,
+      [madamId]
+    );
+
+    if (!madamResult.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Placement Madam not found'
+      });
+    }
+
+    const departmentId = madamResult.rows[0].department_id;
+
+    if (!departmentId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Department not assigned'
+      });
+    }
+
+    // 2. Today's attendance
+    const todayResult = await pool.query(
+      `SELECT
+          e.employee_id,
+          e.employee_name,
+          e.emp_code,
+          e.designation,
+          COALESCE(da.status, 'Absent') AS attendance_status,
+          da.punch_in,
+          da.punch_out,
+          COALESCE(da.is_late, false) AS is_late,
+          CURRENT_DATE AS attendance_date
+
+       FROM tbl_employee e
+
+       LEFT JOIN LATERAL (
+          SELECT
+              CASE
+                WHEN BOOL_OR(status = 'Late') THEN 'Late'
+                WHEN BOOL_OR(status = 'Present') THEN 'Present'
+                ELSE 'Absent'
+              END AS status,
+
+              MIN(punch_in) AS punch_in,
+              MAX(punch_out) AS punch_out,
+              BOOL_OR(is_late) AS is_late
+
+          FROM tbl_daily_attendance
+          WHERE employee_id = e.employee_id
+            AND attendance_date = CURRENT_DATE
+       ) da ON true
+
+       WHERE e.department_id = $1
+         AND LOWER(e.role) = 'intern'
+
+       ORDER BY e.employee_name`,
+      [departmentId]
+    );
+
+    // 3. Total working duration from joining date
+    const durationResult = await pool.query(
+      `SELECT
+          e.employee_id,
+          e.employee_name,
+          e.emp_code,
+          e.joining_date,
+
+          COALESCE(
+            SUM(
+              EXTRACT(EPOCH FROM (da.punch_out - da.punch_in))
+            ) FILTER (
+              WHERE da.punch_in IS NOT NULL
+                AND da.punch_out IS NOT NULL
+            ), 0
+          ) AS total_seconds
+
+       FROM tbl_employee e
+
+       LEFT JOIN tbl_daily_attendance da
+         ON da.employee_id = e.employee_id
+         AND da.attendance_date <= CURRENT_DATE
+         AND (
+           e.joining_date IS NULL
+           OR da.attendance_date >= e.joining_date
+         )
+
+       WHERE e.department_id = $1
+         AND LOWER(e.role) = 'intern'
+
+       GROUP BY
+          e.employee_id,
+          e.employee_name,
+          e.emp_code,
+          e.joining_date
+
+       ORDER BY e.employee_name`,
+      [departmentId]
+    );
+
+    // 4. Format duration as HH:MM:SS
+    const formatDuration = (seconds) => {
+      seconds = Math.floor(Number(seconds || 0));
+
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+
+      return [
+        String(hours).padStart(2, '0'),
+        String(minutes).padStart(2, '0'),
+        String(secs).padStart(2, '0')
+      ].join(':');
+    };
+
+    const totalDuration = durationResult.rows.map(row => ({
+      employee_id: row.employee_id,
+      employee_name: row.employee_name,
+      emp_code: row.emp_code,
+      joining_date: row.joining_date,
+      total_duration: formatDuration(row.total_seconds)
+    }));
+
+    return res.status(200).json({
+      success: true,
+      statusCode: 200,
+      message: 'Intern attendance fetched successfully',
+
+      today_attendance: todayResult.rows,
+
+      total_duration: totalDuration
+    });
+
+  } catch (error) {
+    console.error('Intern attendance error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch intern attendance'
+    });
+  }
+};
+
+

@@ -137,7 +137,7 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   // 1. Check Sunday
   // --------------------------------------------------
   const dateObj = new Date(`${attendanceDate}T00:00:00`);
-  const dayOfWeek = dateObj.getDay(); // 0 = Sunday
+  const dayOfWeek = dateObj.getDay();
 
   if (dayOfWeek === 0) {
     console.log(
@@ -166,7 +166,7 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   }
 
   // --------------------------------------------------
-  // 3. Check Approved Leave
+  // 3. Check Employee Approved Leave
   // --------------------------------------------------
   const leaveResult = await pool.query(
     `SELECT leave_id, leave_type, duration
@@ -181,7 +181,6 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
 
   if (leaveResult.rows.length > 0) {
 
-    // Remove any existing daily attendance
     await pool.query(
       `DELETE FROM tbl_daily_attendance
        WHERE employee_id = $1
@@ -189,7 +188,6 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
       [employeeId, attendanceDate]
     );
 
-    // Approved leave -> Absent
     await pool.query(
       `INSERT INTO tbl_daily_attendance
         (employee_id, attendance_date, punch_in, punch_out, status, is_late)
@@ -205,7 +203,31 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   }
 
   // --------------------------------------------------
-  // 4. Get biometric punches
+  // 4. Get Employee Role and Office Timing
+  // --------------------------------------------------
+  const employeeResult = await pool.query(
+    `SELECT role
+     FROM tbl_employee
+     WHERE employee_id = $1`,
+    [employeeId]
+  );
+
+  if (employeeResult.rows.length === 0) {
+    console.log(`[Attendance] Employee ${employeeId} not found.`);
+    return;
+  }
+
+  const employeeRole = (
+    employeeResult.rows[0].role || ''
+  ).trim().toLowerCase();
+
+  const officeStart =
+    employeeRole === 'intern'
+      ? process.env.INTERN_START_TIME || '10:00:00'
+      : process.env.OFFICE_START_TIME || '09:30:00';
+
+  // --------------------------------------------------
+  // 5. Get Biometric Punches
   // --------------------------------------------------
   const punchesResult = await pool.query(
     `SELECT punch_time
@@ -219,18 +241,15 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   const punches = punchesResult.rows.map(row => row.punch_time);
 
   // --------------------------------------------------
-  // 5. No punch = do nothing
+  // 6. No Punch = Do Nothing
   // --------------------------------------------------
   if (punches.length === 0) {
     return;
   }
 
   // --------------------------------------------------
-  // 6. Process punches
+  // 7. Process Punches Based on Employee Role
   // --------------------------------------------------
-  const officeStart =
-    process.env.OFFICE_START_TIME || '09:30:00';
-
   const rows = [];
 
   for (let i = 0; i < punches.length; i += 2) {
@@ -244,9 +263,7 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
 
     const isLate = punchInTime > officeStart;
 
-    const status = isLate
-      ? 'Late'
-      : 'Present';
+    const status = isLate ? 'Late' : 'Present';
 
     rows.push({
       punchIn,
@@ -257,7 +274,7 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   }
 
   // --------------------------------------------------
-  // 7. Replace today's daily attendance
+  // 8. Replace Daily Attendance
   // --------------------------------------------------
   await pool.query(
     `DELETE FROM tbl_daily_attendance
@@ -267,7 +284,7 @@ exports.updateDailySummary = async function updateDailySummary(employeeId, punch
   );
 
   // --------------------------------------------------
-  // 8. Insert daily attendance
+  // 9. Insert Daily Attendance
   // --------------------------------------------------
   for (const row of rows) {
 
