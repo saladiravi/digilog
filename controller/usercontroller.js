@@ -99,7 +99,8 @@ exports.loginAdmin = async (req, res) => {
     // Generate JWT Token
     const token = jwt.sign(
       {
-        admin_id: admin.admin_id,
+        employee_id: admin.admin_id,
+        role: "Admin",
         email: admin.email,
       },
       process.env.JWT_SECRET, // ✅ reads from .env

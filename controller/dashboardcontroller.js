@@ -963,157 +963,205 @@ exports.getDashboardData = async (req, res) => {
 // };
 
 
+
 exports.getAttendanceReport = async (req, res) => {
   try {
     const {
-      date,
-      month,
+      from_date,
+      to_date,
       employee_id,
       search,
     } = req.query;
 
-    // --------------------------------------------------
-    // Resolve date range
-    // --------------------------------------------------
-    let startDate;
-    let endDate;
+    const role = req.user?.role;
+    const loggedInEmployeeId = req.user?.employee_id;
 
-    if (date) {
-      startDate = date;
-      endDate = date;
-    } else if (month) {
-      startDate = `${month}-01`;
-
-      const [y, m] = month.split("-").map(Number);
-      const lastDay = new Date(y, m, 0).getDate();
-
-      endDate = `${month}-${String(lastDay).padStart(2, "0")}`;
-    } else {
-      const today = new Date().toISOString().split("T")[0];
-
-      startDate = today;
-      endDate = today;
+    if (!loggedInEmployeeId) {
+      return res.status(401).json({
+        statusCode: 401,
+        success: false,
+        message: "Invalid authentication token"
+      });
     }
 
     // --------------------------------------------------
-    // Do not count future dates
+    // 1. Resolve date range
     // --------------------------------------------------
     const today = new Date().toISOString().split("T")[0];
 
+    const startDate = from_date || to_date || today;
+    const endDate = to_date || today;
+
+    // --------------------------------------------------
+    // 2. Do not count future dates
+    // --------------------------------------------------
     const effectiveEndDate =
       endDate > today ? today : endDate;
 
-    // If selected date/month is completely in the future
+    // --------------------------------------------------
+    // 3. CollegeAdmin restriction
+    // --------------------------------------------------
+    let collegeName = null;
+
+    if (role === "CollegeAdmin") {
+
+      const collegeResult = await pool.query(
+        `SELECT d.college_name
+         FROM public.tbl_employee e
+         JOIN public.tbl_department d
+           ON d.department_id = e.department_id
+         WHERE e.employee_id = $1
+           AND e.role = 'CollegeAdmin'`,
+        [loggedInEmployeeId]
+      );
+
+      if (!collegeResult.rows.length) {
+        return res.status(403).json({
+          statusCode: 403,
+          success: false,
+          message: "College information not found"
+        });
+      }
+
+      collegeName = collegeResult.rows[0].college_name;
+
+      if (!collegeName) {
+        return res.status(400).json({
+          statusCode: 400,
+          success: false,
+          message: "College not assigned"
+        });
+      }
+    }
+
+    // --------------------------------------------------
+    // 4. Invalid or future date range
+    // --------------------------------------------------
     if (startDate > effectiveEndDate) {
       return res.status(200).json({
         statusCode: 200,
+        success: true,
         data: {
           filters: {
-            startDate,
-            endDate,
+            from_date: startDate,
+            to_date: endDate,
             effectiveEndDate,
-            employee_id: employee_id || null,
+            employee_id: role === "CollegeAdmin"
+              ? null
+              : employee_id || null,
             search: search || null,
+            college: collegeName
           },
 
           summary: {
             present: 0,
             absent: 0,
             late: 0,
-            totalWorkingHours: "0.0",
+            totalWorkingHours: "0.0"
           },
 
-          employees: [],
-        },
+          employees: []
+        }
       });
     }
 
     // --------------------------------------------------
-    // Employee filters
+    // 5. Employee filters
     // --------------------------------------------------
     const employeeFilters = [
       `e.status = 'Active'`
     ];
 
-    const employeeParams = [];
+    const params = [
+      startDate,
+      effectiveEndDate
+    ];
 
-    let empParamIndex = 1;
+    let idx = 3;
 
-    if (employee_id) {
+    // CollegeAdmin restriction
+    if (role === "CollegeAdmin") {
+
       employeeFilters.push(
-        `e.employee_id = $${empParamIndex}`
+        `d.college_name = $${idx}`
       );
 
-      employeeParams.push(employee_id);
-      empParamIndex++;
+      params.push(collegeName);
+      idx++;
+
+      employeeFilters.push(
+        `LOWER(e.role) IN ('intern', 'employee')`
+      );
     }
 
-    if (search) {
+    // Employee filter
+    if (employee_id && role !== "CollegeAdmin") {
       employeeFilters.push(
-        `e.employee_name ILIKE $${empParamIndex}`
+        `e.employee_id = $${idx}`
       );
 
-      employeeParams.push(`%${search}%`);
-      empParamIndex++;
+      params.push(employee_id);
+      idx++;
+    }
+
+    // Search filter
+    if (search) {
+      employeeFilters.push(
+        `e.employee_name ILIKE $${idx}`
+      );
+
+      params.push(`%${search}%`);
+      idx++;
     }
 
     const employeeWhere = employeeFilters.join(" AND ");
 
     // --------------------------------------------------
-    // Employee filters + date parameters
+    // 6. Aggregate attendance per employee per day
     // --------------------------------------------------
-    const employeeFiltersWithDate = [
-      `e.status = 'Active'`
-    ];
+    const attendanceCTE = `
+      WITH daily_attendance AS (
+        SELECT
+          da.employee_id,
+          da.attendance_date,
 
-    const dateAndEmployeeParams = [
-      startDate,
-      effectiveEndDate,
-    ];
+          CASE
+            WHEN BOOL_OR(da.status = 'Late') THEN 'Late'
+            WHEN BOOL_OR(da.status = 'Present') THEN 'Present'
+            ELSE 'Absent'
+          END AS status,
 
-    let combinedIndex = 3;
+          MIN(da.punch_in) AS punch_in,
+          MAX(da.punch_out) AS punch_out
 
-    if (employee_id) {
-      employeeFiltersWithDate.push(
-        `e.employee_id = $${combinedIndex}`
-      );
+        FROM public.tbl_daily_attendance da
 
-      dateAndEmployeeParams.push(employee_id);
-      combinedIndex++;
-    }
+        WHERE da.attendance_date BETWEEN $1 AND $2
 
-    if (search) {
-      employeeFiltersWithDate.push(
-        `e.employee_name ILIKE $${combinedIndex}`
-      );
-
-      dateAndEmployeeParams.push(`%${search}%`);
-      combinedIndex++;
-    }
-
-    const employeeWhereWithDate =
-      employeeFiltersWithDate.join(" AND ");
+        GROUP BY
+          da.employee_id,
+          da.attendance_date
+      )
+    `;
 
     // --------------------------------------------------
-    // Summary
+    // 7. Summary
     // --------------------------------------------------
     const summaryQuery = `
+      ${attendanceCTE}
+
       SELECT
+        COUNT(*) FILTER (
+          WHERE a.status = 'Present'
+        ) AS present_days,
 
-        COUNT(DISTINCT a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Present'
-          ) AS present_days,
+        COUNT(*) FILTER (
+          WHERE a.status = 'Late'
+        ) AS late_days,
 
-        COUNT(DISTINCT a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Late'
-          ) AS late_days,
-
-        COUNT(DISTINCT a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Absent'
-          ) AS absent_days,
+        COUNT(*) FILTER (
+          WHERE a.status = 'Absent'
+        ) AS absent_days,
 
         COALESCE(
           SUM(
@@ -1129,35 +1177,34 @@ exports.getAttendanceReport = async (req, res) => {
           0
         ) AS total_hours
 
-      FROM tbl_daily_attendance a
+      FROM daily_attendance a
 
-      JOIN tbl_employee e
+      JOIN public.tbl_employee e
         ON e.employee_id = a.employee_id
 
-      WHERE a.attendance_date BETWEEN $1 AND $2
-        AND ${employeeWhereWithDate}
+      LEFT JOIN public.tbl_department d
+        ON d.department_id = e.department_id
+
+      WHERE ${employeeWhere}
     `;
 
     const summaryResult = await pool.query(
       summaryQuery,
-      dateAndEmployeeParams
+      params
     );
 
     const summary = summaryResult.rows[0];
 
     const presentDays = parseInt(
-      summary.present_days || 0,
-      10
+      summary.present_days || 0, 10
     );
 
     const lateDays = parseInt(
-      summary.late_days || 0,
-      10
+      summary.late_days || 0, 10
     );
 
     const absentDays = parseInt(
-      summary.absent_days || 0,
-      10
+      summary.absent_days || 0, 10
     );
 
     const totalHours = parseFloat(
@@ -1165,28 +1212,27 @@ exports.getAttendanceReport = async (req, res) => {
     );
 
     // --------------------------------------------------
-    // Per employee attendance
+    // 8. Employee-wise attendance
     // --------------------------------------------------
     const tableQuery = `
+      ${attendanceCTE}
+
       SELECT
         e.employee_id,
         e.employee_name,
         d.department_name,
 
-        COUNT(a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Present'
-          ) AS present,
+        COUNT(a.attendance_date) FILTER (
+          WHERE a.status = 'Present'
+        ) AS present,
 
-        COUNT(a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Late'
-          ) AS late,
+        COUNT(a.attendance_date) FILTER (
+          WHERE a.status = 'Late'
+        ) AS late,
 
-        COUNT(a.attendance_date)
-          FILTER (
-            WHERE a.status = 'Absent'
-          ) AS absent,
+        COUNT(a.attendance_date) FILTER (
+          WHERE a.status = 'Absent'
+        ) AS absent,
 
         COALESCE(
           SUM(
@@ -1202,16 +1248,15 @@ exports.getAttendanceReport = async (req, res) => {
           0
         ) AS hours
 
-      FROM tbl_employee e
+      FROM public.tbl_employee e
 
-      JOIN tbl_department d
+      LEFT JOIN public.tbl_department d
         ON d.department_id = e.department_id
 
-      LEFT JOIN tbl_daily_attendance a
+      LEFT JOIN daily_attendance a
         ON a.employee_id = e.employee_id
-        AND a.attendance_date BETWEEN $1 AND $2
 
-      WHERE ${employeeWhereWithDate}
+      WHERE ${employeeWhere}
 
       GROUP BY
         e.employee_id,
@@ -1223,12 +1268,14 @@ exports.getAttendanceReport = async (req, res) => {
 
     const tableResult = await pool.query(
       tableQuery,
-      dateAndEmployeeParams
+      params
     );
 
     const employees = tableResult.rows.map((row) => {
-      const initials = row.employee_name
+
+      const initials = (row.employee_name || "")
         .split(" ")
+        .filter(Boolean)
         .map((n) => n[0])
         .join("")
         .toUpperCase()
@@ -1240,62 +1287,53 @@ exports.getAttendanceReport = async (req, res) => {
         initials,
         department: row.department_name,
 
-        present: parseInt(
-          row.present || 0,
-          10
-        ),
+        present: parseInt(row.present || 0, 10),
+        late: parseInt(row.late || 0, 10),
+        absent: parseInt(row.absent || 0, 10),
 
-        late: parseInt(
-          row.late || 0,
-          10
-        ),
-
-        absent: parseInt(
-          row.absent || 0,
-          10
-        ),
-
-        hours: parseFloat(
-          row.hours || 0
-        ).toFixed(1),
+        hours: parseFloat(row.hours || 0).toFixed(1)
       };
     });
 
     // --------------------------------------------------
-    // Response
+    // 9. Response
     // --------------------------------------------------
     return res.status(200).json({
       statusCode: 200,
+      success: true,
 
       data: {
         filters: {
-          startDate,
-          endDate,
+          from_date: startDate,
+          to_date: endDate,
           effectiveEndDate,
-          employee_id: employee_id || null,
+
+          employee_id: role === "CollegeAdmin"
+            ? null
+            : employee_id || null,
+
           search: search || null,
+          college: collegeName
         },
 
         summary: {
           present: presentDays,
           absent: absentDays,
           late: lateDays,
-          totalWorkingHours: totalHours.toFixed(1),
+          totalWorkingHours: totalHours.toFixed(1)
         },
 
-        employees,
-      },
+        employees
+      }
     });
 
   } catch (error) {
-    console.error(
-      "Attendance Report Error:",
-      error
-    );
+    console.error("Attendance Report Error:", error);
 
     return res.status(500).json({
       statusCode: 500,
-      message: "Internal server error",
+      success: false,
+      message: "Internal server error"
     });
   }
 };
@@ -1501,39 +1539,39 @@ exports.getCollegeAttendanceReport = async (req, res) => {
     // 2. Today's attendance
     const todayResult = await pool.query(
       `SELECT
-          e.employee_id,
-          e.employee_name,
-          e.emp_code,
-          e.designation,
-          COALESCE(da.status, 'Absent') AS attendance_status,
-          da.punch_in,
-          da.punch_out,
-          COALESCE(da.is_late, false) AS is_late,
-          CURRENT_DATE AS attendance_date
+            e.employee_id,
+            e.employee_name,
+            e.emp_code,
+            e.designation,
+            da.status AS attendance_status,
+            da.punch_in,
+            da.punch_out,
+            COALESCE(da.is_late, false) AS is_late,
+            CURRENT_DATE AS attendance_date
 
-       FROM tbl_employee e
+        FROM tbl_employee e
 
-       LEFT JOIN LATERAL (
-          SELECT
-              CASE
-                WHEN BOOL_OR(status = 'Late') THEN 'Late'
-                WHEN BOOL_OR(status = 'Present') THEN 'Present'
-                ELSE 'Absent'
-              END AS status,
+        INNER JOIN LATERAL (
+            SELECT
+                CASE
+                  WHEN BOOL_OR(status = 'Late') THEN 'Late'
+                  WHEN BOOL_OR(status = 'Present') THEN 'Present'
+                  ELSE 'Absent'
+                END AS status,
+                MIN(punch_in) AS punch_in,
+                MAX(punch_out) AS punch_out,
+                BOOL_OR(is_late) AS is_late
 
-              MIN(punch_in) AS punch_in,
-              MAX(punch_out) AS punch_out,
-              BOOL_OR(is_late) AS is_late
+            FROM tbl_daily_attendance
+            WHERE employee_id = e.employee_id
+              AND attendance_date = CURRENT_DATE
+            HAVING COUNT(*) > 0
+        ) da ON true
 
-          FROM tbl_daily_attendance
-          WHERE employee_id = e.employee_id
-            AND attendance_date = CURRENT_DATE
-       ) da ON true
+        WHERE e.department_id = $1
+          AND LOWER(e.role) = 'intern'
 
-       WHERE e.department_id = $1
-         AND LOWER(e.role) = 'intern'
-
-       ORDER BY e.employee_name`,
+        ORDER BY e.employee_name`,
       [departmentId]
     );
 
