@@ -1349,13 +1349,16 @@ exports.getAttendanceTable = async (req, res) => {
       employee_id
     } = req.query;
 
+    // Default date filters
     const today = new Date().toISOString().split("T")[0];
+
     const startDate = from_date || today;
     const endDate = to_date || today;
 
     const role = req.user?.role;
     const loggedInEmployeeId = req.user?.employee_id;
 
+    // Base filters
     const filters = [
       `e.status = 'Active'`,
       `a.attendance_date BETWEEN $1 AND $2`
@@ -1364,7 +1367,7 @@ exports.getAttendanceTable = async (req, res) => {
     const params = [startDate, endDate];
     let idx = 3;
 
-    // CollegeAdmin: show only their college students
+    // CollegeAdmin restriction
     if (role === "CollegeAdmin") {
 
       const collegeResult = await pool.query(
@@ -1373,36 +1376,37 @@ exports.getAttendanceTable = async (req, res) => {
          JOIN public.tbl_department d
            ON d.department_id = e.department_id
          WHERE e.employee_id = $1
-         AND e.role = 'CollegeAdmin'`,
+           AND e.role = 'CollegeAdmin'`,
         [loggedInEmployeeId]
       );
 
       if (collegeResult.rows.length === 0) {
         return res.status(403).json({
           statusCode: 403,
+          success: false,
           message: "College information not found"
         });
       }
 
       const collegeName = collegeResult.rows[0].college_name;
 
+      // Restrict to the CollegeAdmin's college
       filters.push(`d.college_name = $${idx}`);
       params.push(collegeName);
       idx++;
 
-      // Exclude placement officer accounts
+      // Only Intern and Employee accounts
       filters.push(`e.role IN ('Intern', 'Employee')`);
-
     }
 
-    // Employee filter
-    if (employee_id && role !== "CollegeAdmin") {
+    // Employee ID filter (applies to all roles)
+    if (employee_id) {
       filters.push(`e.employee_id = $${idx}`);
       params.push(employee_id);
       idx++;
     }
 
-    // Search filter
+    // Employee name search
     if (search) {
       filters.push(`e.employee_name ILIKE $${idx}`);
       params.push(`%${search}%`);
@@ -1416,6 +1420,7 @@ exports.getAttendanceTable = async (req, res) => {
       idx++;
     }
 
+    // Main attendance query
     const query = `
       SELECT
         a.attendance_date,
@@ -1426,10 +1431,13 @@ exports.getAttendanceTable = async (req, res) => {
         a.punch_in,
         a.punch_out,
         a.status,
+
         CASE
           WHEN a.punch_in IS NOT NULL
            AND a.punch_out IS NOT NULL
-          THEN EXTRACT(EPOCH FROM (a.punch_out - a.punch_in)) / 3600.0
+          THEN EXTRACT(
+            EPOCH FROM (a.punch_out - a.punch_in)
+          ) / 3600.0
           ELSE 0
         END AS working_hours
 
@@ -1450,15 +1458,19 @@ exports.getAttendanceTable = async (req, res) => {
 
     const result = await pool.query(query, params);
 
+    // Format response
     const rows = result.rows.map((row) => {
+
       const initials = (row.employee_name || "")
         .split(" ")
+        .filter(Boolean)
         .map((n) => n[0])
         .join("")
         .toUpperCase()
         .slice(0, 2);
 
       const hours = parseFloat(row.working_hours) || 0;
+
       const h = Math.floor(hours);
       const m = Math.round((hours - h) * 60);
 
@@ -1479,17 +1491,20 @@ exports.getAttendanceTable = async (req, res) => {
     return res.status(200).json({
       statusCode: 200,
       success: true,
+
       filters: {
         startDate,
         endDate,
         search: search || null,
         status: status || null,
-        employee_id: role === "CollegeAdmin" ? null : employee_id || null
+        employee_id: employee_id || null
       },
+
       data: rows
     });
 
   } catch (error) {
+
     console.error("Attendance Table Error:", error);
 
     return res.status(500).json({
@@ -1571,7 +1586,9 @@ exports.getCollegeAttendanceReport = async (req, res) => {
         WHERE e.department_id = $1
           AND LOWER(e.role) = 'intern'
 
-        ORDER BY e.employee_name`,
+        ORDER BY e.employee_name
+        LIMIT 10
+        `,
       [departmentId]
     );
 
